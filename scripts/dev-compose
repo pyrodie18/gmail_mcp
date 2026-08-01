@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+secret_root="${XDG_CONFIG_HOME:-${HOME}/.config}/dev-secrets"
+secret_file="${secret_root}/gmail_mcp.env"
+
+if [[ ! -f "${secret_file}" ]]; then
+    printf 'missing secret file: %s\nCopy .env.example there and set mode 0600.\n' "${secret_file}" >&2
+    exit 1
+fi
+
+if [[ "$(stat -c '%a' "${secret_file}")" != "600" ]]; then
+    printf 'secret file must have mode 0600: %s\n' "${secret_file}" >&2
+    exit 1
+fi
+
+exec docker compose --env-file "${secret_file}" "$@"

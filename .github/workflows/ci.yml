@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.15"
+          enable-cache: true
+      - name: Install Python
+        run: uv python install 3.12
+      - name: Verify lock
+        run: uv lock --check
+      - name: Sync environment
+        run: uv sync --frozen --group dev
+      - name: Test
+        run: uv run --frozen pytest
+      - name: Lint
+        run: uv run --frozen flake8 src tests
+      - name: Build
+        run: uv build
