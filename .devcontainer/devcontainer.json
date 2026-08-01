@@ -1,6 +1,6 @@
 {
   "name": "gmail_mcp",
-  "image": "ghcr.io/pyrodie18/python-dev:2026.08.01@sha256:93e608ed35928a3c2cb004d9399b0dc458690645ad5b8e8b373aeac0da8b9cbc",
+  "image": "ghcr.io/pyrodie18/python-dev:2026.08.01.1@sha256:f9f58a7231d037ca519f987c7cb1d58de00083ffafbcc8c3ef52697b8fa15c95",
   "remoteUser": "vscode",
   "runArgs": [
     "--security-opt",
@@ -17,6 +17,7 @@
     "type=volume,source=gmail-mcp-uv-cache,target=/home/vscode/.cache/uv"
   ],
   "postCreateCommand": "bootstrap-codex-home gmail_mcp && uv sync --frozen --group dev",
+  "postStartCommand": "setup-codex-project gmail_mcp",
   "customizations": {
     "vscode": {
       "extensions": [
