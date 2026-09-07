@@ -166,7 +166,7 @@ Choose `/opt/gmail-mcp` as the deployment directory:
 
 ```bash
 sudo install -d -m 0755 /opt/gmail-mcp
-sudo git clone <REPOSITORY_URL> /opt/gmail-mcp
+sudo git clone https://github.com/pyrodie18/gmail_mcp.git /opt/gmail-mcp
 sudo chown -R root:root /opt/gmail-mcp
 ```
 
@@ -498,7 +498,7 @@ Generate the encryption key and both random tokens inside the development
 devcontainer, where the project's `cryptography` dependency is already present:
 
 ```bash
-python - <<'PY'
+python3 - <<'PY'
 from cryptography.fernet import Fernet
 import secrets
 

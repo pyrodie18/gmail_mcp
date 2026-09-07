@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from dataclasses import replace
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from mcp import Client
 from starlette.testclient import TestClient
 
-from gmail_mcp.admin import OAuthStateStore, create_admin_routes
+from gmail_mcp.admin import OAuthStateStore, create_admin_routes, oauth_authorization_response
 from gmail_mcp.app import create_app
 from gmail_mcp.mcp_tools import create_mcp
 
@@ -229,6 +232,34 @@ def test_admin_oauth_start_redirects(config, store) -> None:
         response = client.get("/admin/oauth/start?alias=personal&token=admin-token")
         assert response.status_code == 307
         assert response.headers["location"].startswith("https://accounts.example.test/oauth?alias=personal")
+
+
+def test_admin_oauth_callback_uses_configured_redirect_uri(config) -> None:
+    """Verify callback token exchange retains HTTPS behind a reverse proxy."""
+    config = replace(config, google_redirect_uri="https://gmail-mcp.example.com/admin/oauth/callback")
+    state = json.dumps({"alias": "personal", "state": "csrf-token"})
+    callback_url = urlsplit(
+        oauth_authorization_response(
+            config,
+            urlencode(
+                {
+                    "state": state,
+                    "code": "authorization-code",
+                    "scope": "https://www.googleapis.com/auth/gmail.modify",
+                }
+            ),
+        )
+    )
+    assert (callback_url.scheme, callback_url.netloc, callback_url.path) == (
+        "https",
+        "gmail-mcp.example.com",
+        "/admin/oauth/callback",
+    )
+    assert parse_qs(callback_url.query) == {
+        "code": ["authorization-code"],
+        "scope": ["https://www.googleapis.com/auth/gmail.modify"],
+        "state": [state],
+    }
 
 
 def test_mcp_lists_expected_tools() -> None:

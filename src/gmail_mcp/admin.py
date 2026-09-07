@@ -85,6 +85,11 @@ def require_admin(request: Request, config: Config) -> Response | None:
     return JSONResponse({"error": "admin authorization required"}, status_code=401)
 
 
+def oauth_authorization_response(config: Config, query: str) -> str:
+    """Build an OAuth callback URL using the configured public redirect URI."""
+    return f"{config.google_redirect_uri}?{query}"
+
+
 def create_admin_routes(config: Config, store: Store, gmail_client: GmailClient, states: OAuthStateStore) -> list:
     """
     Create Starlette route definitions for admin endpoints.
@@ -184,7 +189,10 @@ def create_admin_routes(config: Config, store: Store, gmail_client: GmailClient,
         if not alias or alias != parsed_state.get("alias"):
             return JSONResponse({"error": "invalid or expired OAuth state"}, status_code=400)
 
-        authorization_response = str(request.url)
+        # The request may have arrived through a TLS-terminating reverse proxy.
+        # Use the configured redirect URI as the callback origin so OAuthlib
+        # receives the same HTTPS URL that was registered with Google.
+        authorization_response = oauth_authorization_response(config, request.url.query)
         oauth_result = gmail_client.complete_oauth_callback(authorization_response)
         account = store.upsert_account(alias, oauth_result.email, oauth_result.scopes, oauth_result.refresh_token)
         query = urlencode({"alias": account["alias"], "email": account["email"]})
