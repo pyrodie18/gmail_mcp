@@ -15,6 +15,15 @@ from gmail_mcp.security import constant_time_equals, extract_bearer_token
 from gmail_mcp.storage import Store
 
 
+class OAuthState:
+    """Single-use state retained while a Google OAuth authorization is pending."""
+
+    def __init__(self, alias: str, code_verifier: str) -> None:
+        """Store the account alias and PKCE verifier for an authorization."""
+        self.alias = alias
+        self.code_verifier = code_verifier
+
+
 class OAuthStateStore:
     """In-memory OAuth state tracker for admin account onboarding."""
 
@@ -25,23 +34,24 @@ class OAuthStateStore:
         Returns:
             None: The store starts empty.
         """
-        self._states: dict[str, str] = {}
+        self._states: dict[str, OAuthState] = {}
 
-    def create(self, alias: str) -> str:
+    def create(self, alias: str, code_verifier: str) -> str:
         """
         Create an OAuth state for an alias.
 
         Args:
             alias (str): Account alias.
+            code_verifier (str): PKCE verifier for the authorization.
 
         Returns:
             str: New state token.
         """
         state = secrets.token_urlsafe(24)
-        self._states[state] = alias
+        self._states[state] = OAuthState(alias, code_verifier)
         return state
 
-    def pop(self, state: str) -> str | None:
+    def pop(self, state: str) -> OAuthState | None:
         """
         Resolve and remove an OAuth state.
 
@@ -49,7 +59,7 @@ class OAuthStateStore:
             state (str): OAuth state token.
 
         Returns:
-            str | None: Matching alias when the state is valid.
+            OAuthState | None: Matching state details when the state is valid.
         """
         return self._states.pop(state, None)
 
@@ -164,8 +174,9 @@ def create_admin_routes(config: Config, store: Store, gmail_client: GmailClient,
         alias = (request.query_params.get("alias") or "").strip()
         if not alias:
             return JSONResponse({"error": "alias query parameter is required"}, status_code=400)
-        state = states.create(alias)
-        return RedirectResponse(gmail_client.authorization_url(alias, state))
+        code_verifier = secrets.token_urlsafe(64)
+        state = states.create(alias, code_verifier)
+        return RedirectResponse(gmail_client.authorization_url(alias, state, code_verifier))
 
     async def oauth_callback(request: Request) -> Response:
         """
@@ -185,16 +196,23 @@ def create_admin_routes(config: Config, store: Store, gmail_client: GmailClient,
         except json.JSONDecodeError:
             return JSONResponse({"error": "invalid OAuth state"}, status_code=400)
 
-        alias = states.pop(parsed_state.get("state", ""))
-        if not alias or alias != parsed_state.get("alias"):
+        oauth_state = states.pop(parsed_state.get("state", ""))
+        if not oauth_state or oauth_state.alias != parsed_state.get("alias"):
             return JSONResponse({"error": "invalid or expired OAuth state"}, status_code=400)
 
         # The request may have arrived through a TLS-terminating reverse proxy.
         # Use the configured redirect URI as the callback origin so OAuthlib
         # receives the same HTTPS URL that was registered with Google.
         authorization_response = oauth_authorization_response(config, request.url.query)
-        oauth_result = gmail_client.complete_oauth_callback(authorization_response)
-        account = store.upsert_account(alias, oauth_result.email, oauth_result.scopes, oauth_result.refresh_token)
+        oauth_result = gmail_client.complete_oauth_callback(
+            authorization_response, oauth_state.code_verifier
+        )
+        account = store.upsert_account(
+            oauth_state.alias,
+            oauth_result.email,
+            oauth_result.scopes,
+            oauth_result.refresh_token,
+        )
         query = urlencode({"alias": account["alias"], "email": account["email"]})
         return HTMLResponse(f"<html><body>Gmail account connected. {query}</body></html>")
 

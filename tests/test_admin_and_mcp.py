@@ -18,13 +18,14 @@ from gmail_mcp.mcp_tools import create_mcp
 class StubOAuthClient:
     """Stub OAuth client for admin route tests."""
 
-    def authorization_url(self, alias: str, state: str) -> str:
+    def authorization_url(self, alias: str, state: str, code_verifier: str) -> str:
         """
         Return a fake OAuth authorization URL.
 
         Args:
             alias (str): Account alias.
             state (str): OAuth state value.
+            code_verifier (str): PKCE verifier for the authorization.
 
         Returns:
             str: Fake authorization URL.
@@ -232,6 +233,19 @@ def test_admin_oauth_start_redirects(config, store) -> None:
         response = client.get("/admin/oauth/start?alias=personal&token=admin-token")
         assert response.status_code == 307
         assert response.headers["location"].startswith("https://accounts.example.test/oauth?alias=personal")
+
+
+def test_oauth_state_store_preserves_pkce_verifier() -> None:
+    """Verify a PKCE verifier is retained for one OAuth callback only."""
+    states = OAuthStateStore()
+    state = states.create("personal", "pkce-verifier")
+
+    oauth_state = states.pop(state)
+
+    assert oauth_state is not None
+    assert oauth_state.alias == "personal"
+    assert oauth_state.code_verifier == "pkce-verifier"
+    assert states.pop(state) is None
 
 
 def test_admin_oauth_callback_uses_configured_redirect_uri(config) -> None:

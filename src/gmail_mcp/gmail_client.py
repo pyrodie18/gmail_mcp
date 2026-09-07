@@ -62,18 +62,19 @@ class GmailClient:
         """
         self.config = config
 
-    def authorization_url(self, alias: str, state: str) -> str:
+    def authorization_url(self, alias: str, state: str, code_verifier: str) -> str:
         """
         Build the Google OAuth authorization URL for an account alias.
 
         Args:
             alias (str): Account alias being onboarded.
             state (str): CSRF state value.
+            code_verifier (str): PKCE verifier for the authorization.
 
         Returns:
             str: Google authorization URL.
         """
-        flow = self._flow()
+        flow = self._flow(code_verifier)
         authorization_url, _ = flow.authorization_url(
             access_type="offline",
             include_granted_scopes="true",
@@ -82,12 +83,13 @@ class GmailClient:
         )
         return authorization_url
 
-    def complete_oauth_callback(self, authorization_response: str) -> OAuthResult:
+    def complete_oauth_callback(self, authorization_response: str, code_verifier: str) -> OAuthResult:
         """
         Exchange an OAuth callback for account credentials.
 
         Args:
             authorization_response (str): Full callback URL received by the admin route.
+            code_verifier (str): PKCE verifier from the matching authorization.
 
         Returns:
             OAuthResult: Authenticated account details.
@@ -95,7 +97,7 @@ class GmailClient:
         Raises:
             GmailClientError: Raised when Google does not return a refresh token.
         """
-        flow = self._flow()
+        flow = self._flow(code_verifier)
         flow.fetch_token(authorization_response=authorization_response)
         credentials = flow.credentials
         if not credentials.refresh_token:
@@ -287,7 +289,7 @@ class GmailClient:
         """
         return execute_request(service.users().messages().trash(userId="me", id=message_id))
 
-    def _flow(self) -> Flow:
+    def _flow(self, code_verifier: str | None = None) -> Flow:
         """
         Create a Google OAuth web-server flow.
 
@@ -303,7 +305,12 @@ class GmailClient:
                 "redirect_uris": [self.config.google_redirect_uri],
             }
         }
-        flow = Flow.from_client_config(client_config, scopes=self.config.oauth_scopes)
+        flow = Flow.from_client_config(
+            client_config,
+            scopes=self.config.oauth_scopes,
+            code_verifier=code_verifier,
+            autogenerate_code_verifier=False,
+        )
         flow.redirect_uri = self.config.google_redirect_uri
         return flow
 
